@@ -1,0 +1,111 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum BookingStatus {
+  ACTIVE
+  CANCELLED
+}
+
+enum CreatedBy {
+  CLIENT
+  ADMIN
+}
+
+model Service {
+  id          String          @id @default(uuid()) @db.Uuid
+  name        String
+  description String?
+  durationMin Int             @map("duration_min")
+  priceClp    Int             @map("price_clp")
+  active      Boolean         @default(true)
+  stylists    StylistService[]
+  bookings    Booking[]
+
+  @@map("services")
+}
+
+model Stylist {
+  id        String          @id @default(uuid()) @db.Uuid
+  name      String
+  email     String?
+  active    Boolean         @default(true)
+  services  StylistService[]
+  schedules Schedule[]
+  blocks    TimeBlock[]
+  bookings  Booking[]
+
+  @@map("stylists")
+}
+
+model StylistService {
+  stylistId String  @map("stylist_id") @db.Uuid
+  serviceId String  @map("service_id") @db.Uuid
+  stylist   Stylist @relation(fields: [stylistId], references: [id], onDelete: Cascade)
+  service   Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@id([stylistId, serviceId])
+  @@map("stylist_services")
+}
+
+model Schedule {
+  id        String   @id @default(uuid()) @db.Uuid
+  stylistId String   @map("stylist_id") @db.Uuid
+  weekday   Int      @db.SmallInt
+  startTime DateTime @map("start_time") @db.Time
+  endTime   DateTime @map("end_time") @db.Time
+  stylist   Stylist  @relation(fields: [stylistId], references: [id], onDelete: Cascade)
+
+  @@map("schedules")
+}
+
+model TimeBlock {
+  id        String   @id @default(uuid()) @db.Uuid
+  stylistId String   @map("stylist_id") @db.Uuid
+  startAt   DateTime @map("start_at") @db.Timestamptz
+  endAt     DateTime @map("end_at") @db.Timestamptz
+  reason    String?
+  stylist   Stylist  @relation(fields: [stylistId], references: [id], onDelete: Cascade)
+
+  @@map("time_blocks")
+}
+
+model Booking {
+  id            String        @id @default(uuid()) @db.Uuid
+  code          String        @unique
+  serviceId     String        @map("service_id") @db.Uuid
+  stylistId     String        @map("stylist_id") @db.Uuid
+  customerName  String        @map("customer_name")
+  customerEmail String        @map("customer_email")
+  customerPhone String        @map("customer_phone")
+  startAt       DateTime      @map("start_at") @db.Timestamptz
+  endAt         DateTime      @map("end_at") @db.Timestamptz
+  status        BookingStatus @default(ACTIVE)
+  createdBy     CreatedBy     @map("created_by")
+  adminUserId   String?       @map("admin_user_id") @db.Uuid
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  cancelledAt   DateTime?     @map("cancelled_at") @db.Timestamptz
+  service       Service       @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  stylist       Stylist       @relation(fields: [stylistId], references: [id], onDelete: Restrict)
+  adminUser     AdminUser?    @relation(fields: [adminUserId], references: [id])
+
+  @@index([stylistId, startAt])
+  @@index([customerEmail])
+  @@map("bookings")
+  // constraint no_overlap: migración SQL manual (ARCHITECTURE.md §4.1)
+}
+
+model AdminUser {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  name         String
+  bookings     Booking[]
+
+  @@map("admin_users")
+}
